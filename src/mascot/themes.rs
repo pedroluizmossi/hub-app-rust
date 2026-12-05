@@ -91,6 +91,56 @@ pub static BUILTIN: &[Theme] = &[
         ok: 0x6be3a4, warn: 0xffc46b, alarm: 0xff5c6c, sleep: 0x6b78c4,
         bg0: 0x151b3d, bg1: 0x0c1024, text: 0xe4e8ff, sub: 0xb9c2f0, muted: 0x3b4578,
     },
+    // well-known editor palettes (each with the window skin of the same key)
+    Theme {
+        key: "gruvbox",
+        label: "Gruvbox Dark",
+        fur: 0xFE8019, visor: 0x83A598, outline: 0x1D2021, ear: 0xEBDBB2, blush: 0xD3869B,
+        ok: 0xB8BB26, warn: 0xFABD2F, alarm: 0xFB4934, sleep: 0x928374,
+        bg0: 0x282828, bg1: 0x1D2021, text: 0xEBDBB2, sub: 0xA89984, muted: 0x504945,
+    },
+    Theme {
+        key: "catppuccin",
+        label: "Catppuccin Mocha",
+        fur: 0xCBA6F7, visor: 0x89B4FA, outline: 0x11111B, ear: 0xCDD6F4, blush: 0xF5C2E7,
+        ok: 0xA6E3A1, warn: 0xF9E2AF, alarm: 0xF38BA8, sleep: 0x7F849C,
+        bg0: 0x1E1E2E, bg1: 0x11111B, text: 0xCDD6F4, sub: 0xBAC2DE, muted: 0x45475A,
+    },
+    Theme {
+        key: "nord",
+        label: "Nord",
+        fur: 0x88C0D0, visor: 0x5E81AC, outline: 0x242933, ear: 0xECEFF4, blush: 0xB48EAD,
+        ok: 0xA3BE8C, warn: 0xEBCB8B, alarm: 0xBF616A, sleep: 0x7B88A1,
+        bg0: 0x2E3440, bg1: 0x242933, text: 0xECEFF4, sub: 0xD8DEE9, muted: 0x434C5E,
+    },
+    Theme {
+        key: "rose-pine",
+        label: "Rosé Pine",
+        fur: 0xEBBCBA, visor: 0x9CCFD8, outline: 0x12101A, ear: 0xE0DEF4, blush: 0xC4A7E7,
+        ok: 0x9CCFD8, warn: 0xF6C177, alarm: 0xEB6F92, sleep: 0x6E6A86,
+        bg0: 0x191724, bg1: 0x12101A, text: 0xE0DEF4, sub: 0x908CAA, muted: 0x403D52,
+    },
+    Theme {
+        key: "everforest",
+        label: "Everforest Dark",
+        fur: 0xA7C080, visor: 0x7FBBB3, outline: 0x232A2E, ear: 0xD3C6AA, blush: 0xD699B6,
+        ok: 0xA7C080, warn: 0xDBBC7F, alarm: 0xE67E80, sleep: 0x859289,
+        bg0: 0x2D353B, bg1: 0x232A2E, text: 0xD3C6AA, sub: 0x9DA9A0, muted: 0x475258,
+    },
+    Theme {
+        key: "kanagawa",
+        label: "Kanagawa Wave",
+        fur: 0xFFA066, visor: 0x7E9CD8, outline: 0x16161D, ear: 0xDCD7BA, blush: 0x957FB8,
+        ok: 0x98BB6C, warn: 0xE6C384, alarm: 0xFF5D62, sleep: 0x727169,
+        bg0: 0x1F1F28, bg1: 0x16161D, text: 0xDCD7BA, sub: 0xC8C093, muted: 0x363646,
+    },
+    Theme {
+        key: "tokyonight",
+        label: "Tokyo Night",
+        fur: 0x7AA2F7, visor: 0x7DCFFF, outline: 0x16161E, ear: 0xC0CAF5, blush: 0xBB9AF7,
+        ok: 0x9ECE6A, warn: 0xE0AF68, alarm: 0xF7768E, sleep: 0x565F89,
+        bg0: 0x1A1B26, bg1: 0x16161E, text: 0xC0CAF5, sub: 0xA9B1D6, muted: 0x414868,
+    },
 ];
 
 /// Themes read from files (after the built-in ones). Each reload leaks the previous ones:

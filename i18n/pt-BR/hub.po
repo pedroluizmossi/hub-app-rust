@@ -160,6 +160,9 @@ msgstr "Tubo (varredura)"
 msgid "Dotted paper"
 msgstr "Papel pontilhado"
 
+msgid "Soft glow"
+msgstr "Brilho suave"
+
 msgid "Rainy city"
 msgstr "Cidade chuvosa"
 

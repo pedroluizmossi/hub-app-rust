@@ -202,7 +202,7 @@ hub-app-rust/
                               do Shadertoy e do Ghostty (cursor, foco, cores, paleta)
     skin/
       mod.rs                  visuais da janela (tabela SKINS) e `apply` para o global Skin
-      backdrop.rs             fundos desenhados em Rust (pontos, CRT, papel, cidade) e os
+      backdrop.rs             fundos desenhados em Rust (pontos, CRT, papel, cidade, brilho) e os
                               elementos do fundo animado (`ambient`)
       color.rs                contas de cor: mistura, contraste WCAG, leitura de `#RRGGBB`
       user.rs                 temas, visuais e fundos da pessoa, lidos de `<dados>/miniutils/`
