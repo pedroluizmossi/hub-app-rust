@@ -322,6 +322,7 @@ fn main() -> anyhow::Result<()> {
         if let Some(server) = &server {
             hub.serve_commands(server);
         }
+        hub.quit_on_signal();
         slint::run_event_loop_until_quit()?;
         Ok(())
     })();

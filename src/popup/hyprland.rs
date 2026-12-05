@@ -42,6 +42,7 @@ pub fn detect() -> bool {
         match request("eval local _ = hl.window_rule") {
             Ok(reply) if reply == "ok" => {
                 log::info!("Hyprland: native Wayland, the popup is placed through its socket");
+                recover();
                 true
             }
             Ok(reply) => {
@@ -158,16 +159,12 @@ const HELD: [(&str, i64); 2] = [("follow_mouse", 2), ("float_switch_override_foc
 /// options are global, so they are held only while the popup is on screen; reloading
 /// Hyprland's config in the meantime also restores them.
 pub fn hold_focus(on: bool) {
-    #[derive(Deserialize)]
-    struct Value {
-        int: i64,
-    }
-    let set = |values: &[(&str, i64)]| run(&format!("eval {}", input_config(values)));
     if !on {
-        if let Some(saved) = SAVED.take()
-            && !saved.is_empty()
-        {
-            set(&saved);
+        if let Some(saved) = SAVED.take() {
+            if !saved.is_empty() {
+                set_input(&saved);
+            }
+            forget_saved();
         }
         return;
     }
@@ -177,16 +174,97 @@ pub fn hold_focus(on: bool) {
     let mut saved = Vec::new();
     let mut changes = Vec::new();
     for (name, held) in HELD {
-        if let Some(now) = query::<Value>(&format!("getoption input:{name}"))
-            && now.int != held
+        if let Some(now) = get_input(name)
+            && now != held
         {
-            saved.push((name, now.int));
+            saved.push((name, now));
             changes.push((name, held));
         }
     }
-    if changes.is_empty() || set(&changes) {
+    if changes.is_empty() {
+        SAVED.set(Some(saved));
+    } else if set_input(&changes) {
+        keep_saved(&saved);
         SAVED.set(Some(saved));
     }
+}
+
+/// Current value of the `input` option `name`.
+fn get_input(name: &str) -> Option<i64> {
+    #[derive(Deserialize)]
+    struct Value {
+        int: i64,
+    }
+    query::<Value>(&format!("getoption input:{name}")).map(|v| v.int)
+}
+
+fn set_input(values: &[(&str, i64)]) -> bool {
+    run(&format!("eval {}", input_config(values)))
+}
+
+/// File that keeps the user's values while `hold_focus` has them replaced, so that a
+/// MiniUtils ended without a chance to give them back (SIGKILL, a crash) does it on its next
+/// start (`recover`). One per instance (`MINIUTILS_INSTANCE`), in the session's runtime folder.
+fn saved_file() -> Option<PathBuf> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|s| !s.is_empty())?;
+    Some(PathBuf::from(runtime).join(format!("{}-hyprland-focus", crate::instance::channel_name())))
+}
+
+/// The running Hyprland: values saved under another one are stale (its restart read the config).
+fn signature() -> String {
+    std::env::var("HYPRLAND_INSTANCE_SIGNATURE").unwrap_or_default()
+}
+
+fn keep_saved(saved: &[(&'static str, i64)]) {
+    let Some(path) = saved_file() else { return };
+    if let Err(e) = std::fs::write(&path, encode_saved(&signature(), saved)) {
+        log::warn!("could not write {}: {e}", path.display());
+    }
+}
+
+fn forget_saved() {
+    if let Some(path) = saved_file() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// On start: gives back the values a previous run held and could not restore. An option the
+/// user changed since (no longer at the held value) is left alone.
+fn recover() {
+    let Some(path) = saved_file() else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let stale: Vec<(&str, i64)> = decode_saved(&text, &signature())
+        .into_iter()
+        .filter(|(name, _)| HELD.iter().any(|(held_name, held)| held_name == name && get_input(name) == Some(*held)))
+        .collect();
+    if !stale.is_empty() && set_input(&stale) {
+        log::info!("Hyprland: gave back the focus settings a previous run held: {stale:?}");
+    }
+    forget_saved();
+}
+
+/// The saved file: the Hyprland signature, then one `name=value` per line.
+fn encode_saved(signature: &str, saved: &[(&str, i64)]) -> String {
+    let mut out = format!("{signature}\n");
+    for (name, value) in saved {
+        out.push_str(&format!("{name}={value}\n"));
+    }
+    out
+}
+
+/// The values in a saved file written under `signature`; only options of `HELD` count.
+fn decode_saved(text: &str, signature: &str) -> Vec<(&'static str, i64)> {
+    let mut lines = text.lines();
+    if lines.next() != Some(signature) || signature.is_empty() {
+        return Vec::new();
+    }
+    lines
+        .filter_map(|line| {
+            let (name, value) = line.split_once('=')?;
+            let name = HELD.iter().map(|(n, _)| *n).find(|n| *n == name)?;
+            Some((name, value.trim().parse().ok()?))
+        })
+        .collect()
 }
 
 /// Lua that sets these `input` options.
@@ -433,6 +511,18 @@ mod tests {
     fn holding_the_focus_sets_every_option_in_one_call() {
         assert_eq!(input_config(&HELD), "hl.config({ input = { follow_mouse = 2, float_switch_override_focus = 0 } })");
         assert_eq!(input_config(&[("follow_mouse", 1)]), "hl.config({ input = { follow_mouse = 1 } })");
+    }
+
+    #[test]
+    fn saved_values_come_back_only_under_the_same_hyprland() {
+        let text = encode_saved("abc_1", &[("follow_mouse", 1), ("float_switch_override_focus", 2)]);
+        assert_eq!(text, "abc_1\nfollow_mouse=1\nfloat_switch_override_focus=2\n");
+        assert_eq!(decode_saved(&text, "abc_1"), vec![("follow_mouse", 1), ("float_switch_override_focus", 2)]);
+        // Hyprland restarted since: its config was read again, nothing to give back
+        assert!(decode_saved(&text, "other").is_empty());
+        assert!(decode_saved(&text, "").is_empty());
+        // an option the hub does not hold, or a broken line, is ignored
+        assert_eq!(decode_saved("abc_1\ngaps_in=5\nfollow_mouse=x\nfollow_mouse=0\n", "abc_1"), vec![("follow_mouse", 0)]);
     }
 
     #[test]

@@ -58,6 +58,8 @@ glow = "0.18"
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.3.7", default-features = false, features = ["blocking", "async-io"] }
 libc = "0.2.191"
+# SIGTERM/SIGINT/SIGHUP take the same path as Quit (core/os.rs)
+signal-hook = "0.3"
 # popup window: keep it off the taskbar (X11 / XWayland)
 x11rb = "0.13"
 # MPRIS (what is playing) through the same zbus that ksni already brings; no new dependency

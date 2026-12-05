@@ -40,6 +40,41 @@ pub fn terminate(pid: u32) -> Result<(), KillError> {
     }
 }
 
+/// Calls `quit` (on a background thread) when the system asks the program to end: SIGTERM
+/// (`kill`, `systemctl stop`, a file watcher restarting it), SIGINT (Ctrl+C) or SIGHUP (the
+/// terminal closed). A second signal ends the program at once, in case the first quit hangs.
+#[cfg(unix)]
+pub fn on_terminate(quit: impl Fn() + Send + 'static) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    let mut signals = match signal_hook::iterator::Signals::new([SIGTERM, SIGINT, SIGHUP]) {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("could not listen for termination signals ({e})");
+            return;
+        }
+    };
+    let spawned = std::thread::Builder::new().name("signals".into()).spawn(move || {
+        let mut asked = false;
+        for signal in signals.forever() {
+            if asked {
+                log::warn!("signal {signal} again: exiting now");
+                std::process::exit(128 + signal);
+            }
+            asked = true;
+            log::info!("signal {signal}: quitting");
+            quit();
+        }
+    });
+    if let Err(e) = spawned {
+        log::warn!("could not listen for termination signals ({e})");
+    }
+}
+
+/// Windows ends a windowless program at once (`TerminateProcess`), with nothing to catch;
+/// installers ask first with `--quit`.
+#[cfg(windows)]
+pub fn on_terminate(_quit: impl Fn() + Send + 'static) {}
+
 /// Process `pid` exists and has not exited yet. (On Linux, whoever needs this reads `/proc`.)
 #[cfg(windows)]
 pub fn alive(pid: u32) -> bool {
