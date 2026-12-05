@@ -142,39 +142,57 @@ fn layout(raw: &[RawMonitor]) -> (Vec<(String, Monitor)>, usize) {
 }
 
 thread_local! {
-    /// The user's `input:follow_mouse`, while `hold_focus` has it replaced.
-    static FOLLOW_MOUSE: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+    /// The user's values of the `HELD` options that `hold_focus` replaced; `None` while not held.
+    static SAVED: std::cell::RefCell<Option<Vec<(&'static str, i64)>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `input:follow_mouse` value that moves the keyboard focus only on a click.
-const FOCUS_ON_CLICK: i64 = 2;
+/// The `input` options `hold_focus` sets while the popup is on screen, and their values.
+/// `follow_mouse = 2` moves the keyboard focus only on a click. `float_switch_override_focus
+/// = 0` keeps it that way when the pointer goes from a floating window (the popup) to a tiled
+/// one: otherwise Hyprland focuses the tiled window even with `follow_mouse = 2`.
+const HELD: [(&str, i64); 2] = [("follow_mouse", 2), ("float_switch_override_focus", 0)];
 
 /// With `on`, the keyboard focus stops following the pointer (Hyprland's default): a popup
 /// hides when it loses the focus, and it should take a click outside for that, not the
-/// pointer passing over another window. Without `on`, the user's setting comes back. The
-/// option is global, so it is held only while the popup is on screen; reloading Hyprland's
-/// config in the meantime also restores it.
+/// pointer passing over another window. Without `on`, the user's settings come back. The
+/// options are global, so they are held only while the popup is on screen; reloading
+/// Hyprland's config in the meantime also restores them.
 pub fn hold_focus(on: bool) {
     #[derive(Deserialize)]
     struct Value {
         int: i64,
     }
-    let set = |v: i64| run(&format!("eval hl.config({{ input = {{ follow_mouse = {v} }} }})"));
+    let set = |values: &[(&str, i64)]| run(&format!("eval {}", input_config(values)));
     if !on {
-        if let Some(saved) = FOLLOW_MOUSE.take() {
-            set(saved);
+        if let Some(saved) = SAVED.take()
+            && !saved.is_empty()
+        {
+            set(&saved);
         }
         return;
     }
-    if FOLLOW_MOUSE.get().is_some() {
+    if SAVED.with_borrow(Option::is_some) {
         return; // already held
     }
-    if let Some(now) = query::<Value>("getoption input:follow_mouse")
-        && now.int != FOCUS_ON_CLICK
-        && set(FOCUS_ON_CLICK)
-    {
-        FOLLOW_MOUSE.set(Some(now.int));
+    let mut saved = Vec::new();
+    let mut changes = Vec::new();
+    for (name, held) in HELD {
+        if let Some(now) = query::<Value>(&format!("getoption input:{name}"))
+            && now.int != held
+        {
+            saved.push((name, now.int));
+            changes.push((name, held));
+        }
     }
+    if changes.is_empty() || set(&changes) {
+        SAVED.set(Some(saved));
+    }
+}
+
+/// Lua that sets these `input` options.
+fn input_config(values: &[(&str, i64)]) -> String {
+    let fields: Vec<String> = values.iter().map(|(name, v)| format!("{name} = {v}")).collect();
+    format!("hl.config({{ input = {{ {} }} }})", fields.join(", "))
 }
 
 /// Where the pointer is (layout coordinates): the anchor when the tray host gives none.
@@ -409,6 +427,12 @@ mod tests {
             rule("miniutils-popup", "miniutils", "MiniUtils", true, Some(("DP-2", (1, 2)))),
             r#"hl.window_rule({ name = "miniutils-popup", enabled = false, match = { class = "^miniutils$", title = "^MiniUtils$" } })"#
         );
+    }
+
+    #[test]
+    fn holding_the_focus_sets_every_option_in_one_call() {
+        assert_eq!(input_config(&HELD), "hl.config({ input = { follow_mouse = 2, float_switch_override_focus = 0 } })");
+        assert_eq!(input_config(&[("follow_mouse", 1)]), "hl.config({ input = { follow_mouse = 1 } })");
     }
 
     #[test]
