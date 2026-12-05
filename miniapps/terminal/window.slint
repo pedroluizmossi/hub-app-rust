@@ -113,25 +113,26 @@ export global TerminalScreen {
     callback start-resize(string);
 }
 
-// One tab: the shell's title, a dot for its state and the button that closes it. Many
-// tabs in a narrow window shrink to the icon alone (the middle button and Ctrl+Shift+W
-// still close them), so the tab bar never makes the window wider than the screen.
+// One tab, in the header: the shell's title, its icon (dimmed once the shell ended) and the
+// button that closes it. Being part of the frame, it takes the skin's colors. Many tabs in
+// a narrow window shrink to the icon alone (the middle button and Ctrl+Shift+W still close
+// them), and past that the header clips them, so the tabs never make the window wider.
 component Tab inherits Rectangle {
     in property <TermTab> tab;
     in property <bool> active;
     in property <bool> only;
     callback clicked;
     callback close;
-    property <Colors> t: TerminalScreen.theme;
     property <bool> narrow: self.width < 80px;
+    property <color> ink: tab.ended ? Skin.dim : active ? Skin.accent : Skin.panel-sub;
     min-width: 24px;
     max-width: 220px;
     clip: true;
     preferred-width: 180px;
     horizontal-stretch: 1;
-    background: active ? TerminalScreen.background : area.has-hover ? t.visor.with-alpha(0.06) : transparent;
+    background: active ? Skin.surface : area.has-hover ? Skin.hover : transparent;
     border-width: 1px;
-    border-color: active ? t.muted.with-alpha(0.6) : transparent;
+    border-color: active ? Skin.surface-edge : transparent;
     area := TouchArea {
         clicked => { root.clicked(); }
         // middle click closes, as in browsers
@@ -144,11 +145,11 @@ component Tab inherits Rectangle {
     if active: Rectangle {
         y: 0;
         height: 2px;
-        background: t.visor;
+        background: Skin.accent;
     }
     if narrow: Icon {
         icon: Icons.terminal;
-        ink: tab.ended ? t.sleep : active ? t.ok : t.sub;
+        ink: root.ink;
         size: 14px;
     }
     if !narrow: HorizontalLayout {
@@ -159,13 +160,13 @@ component Tab inherits Rectangle {
             alignment: center;
             Icon {
                 icon: Icons.terminal;
-                ink: tab.ended ? t.sleep : active ? t.ok : t.sub;
+                ink: root.ink;
                 size: 14px;
             }
         }
         Text {
             text: tab.title;
-            color: active ? t.text : t.sub;
+            color: active ? Skin.ink : Skin.panel-sub;
             font-size: 12px * Skin.text-scale;
             vertical-alignment: center;
             overflow: elide;
@@ -174,10 +175,10 @@ component Tab inherits Rectangle {
         Rectangle {
             width: 24px;
             opacity: only ? 0 : 1;
-            background: x.has-hover ? t.alarm.with-alpha(0.18) : transparent;
+            background: x.has-hover ? Skin.bad.with-alpha(0.18) : transparent;
             Icon {
                 icon: Icons.close;
-                ink: x.has-hover ? t.alarm : t.sub;
+                ink: x.has-hover ? Skin.bad : Skin.panel-sub;
                 size: 11px;
             }
             x := TouchArea {
@@ -331,7 +332,8 @@ export component TerminalWindow inherits Window {
     VerticalLayout {
         padding: Skin.border;
 
-        // header: title of the tab shown; drags the window
+        // header: the tabs, the "+" that opens another and the buttons. The empty part
+        // drags the window (the TouchArea below the tabs).
         Bar {
             TouchArea {
                 pointer-event(ev) => {
@@ -342,27 +344,52 @@ export component TerminalWindow inherits Window {
                 double-clicked => { TerminalScreen.toggle-maximize(); }
             }
             HorizontalLayout {
-                padding-left: 16px;
+                padding-left: 10px;
                 padding-right: 12px;
                 spacing: 8px;
-                VerticalLayout {
-                    alignment: center;
-                    Icon {
-                        icon: Icons.terminal;
-                        ink: TerminalScreen.ended ? t.sleep : Skin.accent;
-                        size: 20px;
-                        weight: 2.6;
+                // clips the tabs that do not fit, instead of widening the window
+                Rectangle {
+                    min-width: 0;
+                    horizontal-stretch: 1;
+                    clip: true;
+                    HorizontalLayout {
+                        alignment: start;
+                        padding-top: (parent.height - 32px) / 2;
+                        padding-bottom: (parent.height - 32px) / 2;
+                        spacing: 2px;
+                        for tab[i] in TerminalScreen.tabs: Tab {
+                            tab: tab;
+                            active: i == TerminalScreen.active;
+                            only: TerminalScreen.tabs.length == 1;
+                            clicked => {
+                                TerminalScreen.select-tab(i);
+                                keys.focus();
+                            }
+                            close => { TerminalScreen.close-tab(i); }
+                        }
                     }
                 }
-                Text {
-                    text: root.title;
-                    color: Skin.panel-ink;
-                    font-family: Skin.font-title;
-                    font-size: 15px * Skin.text-scale;
-                    font-weight: 700;
-                    overflow: elide;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        background: plus.has-hover && plus.enabled ? Skin.accent.with-alpha(0.14) : transparent;
+                        opacity: plus.enabled ? 1 : 0.4;
+                        accessible-role: button;
+                        accessible-label: plus.enabled ? @tr("New tab") : @tr("Tab limit reached ({})", TerminalScreen.tabs.length);
+                        accessible-enabled: plus.enabled;
+                        accessible-action-default => { if plus.enabled { TerminalScreen.new-tab(); } }
+                        Icon { icon: Icons.plus; ink: plus.has-hover && plus.enabled ? Skin.accent : Skin.panel-sub; size: 14px; }
+                        plus := TouchArea {
+                            enabled: TerminalScreen.can-add-tab;
+                            clicked => {
+                                TerminalScreen.new-tab();
+                                keys.focus();
+                            }
+                        }
+                    }
                 }
                 if TerminalScreen.scrolled > 0: Text {
                     text: @tr("history: {} lines up", TerminalScreen.scrolled);
@@ -370,6 +397,19 @@ export component TerminalWindow inherits Window {
                     font-family: Skin.font-mono;
                     font-size: 11px * Skin.text-scale;
                     vertical-alignment: center;
+                }
+                if TerminalScreen.mascot-on: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Mascot {
+                        theme: t;
+                        frame: TerminalScreen.mascot;
+                        mood: TerminalScreen.mood;
+                        reaction: TerminalScreen.reaction;
+                        poked => { TerminalScreen.mascot-poked(); }
+                        width: 34px;
+                        height: 34px * 14 / 16;
+                    }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -438,56 +478,6 @@ export component TerminalWindow inherits Window {
                         px-icon: Icons.px-close;
                         clicked => { TerminalScreen.close(); }
                     }
-                }
-            }
-        }
-
-        // tabs, and the button that opens another
-        HorizontalLayout {
-            height: 34px;
-            padding-left: 8px;
-            padding-right: 8px;
-            padding-top: 4px;
-            spacing: 2px;
-            for tab[i] in TerminalScreen.tabs: Tab {
-                tab: tab;
-                active: i == TerminalScreen.active;
-                only: TerminalScreen.tabs.length == 1;
-                clicked => {
-                    TerminalScreen.select-tab(i);
-                    keys.focus();
-                }
-                close => { TerminalScreen.close-tab(i); }
-            }
-            Rectangle {
-                width: 32px;
-                background: plus.has-hover && plus.enabled ? Skin.accent.with-alpha(0.14) : transparent;
-                opacity: plus.enabled ? 1 : 0.4;
-                accessible-role: button;
-                accessible-label: plus.enabled ? @tr("New tab") : @tr("Tab limit reached ({})", TerminalScreen.tabs.length);
-                accessible-enabled: plus.enabled;
-                accessible-action-default => { if plus.enabled { TerminalScreen.new-tab(); } }
-                Icon { icon: Icons.plus; ink: plus.has-hover && plus.enabled ? Skin.accent : Skin.sub; size: 14px; }
-                plus := TouchArea {
-                    enabled: TerminalScreen.can-add-tab;
-                    clicked => {
-                        TerminalScreen.new-tab();
-                        keys.focus();
-                    }
-                }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            if TerminalScreen.mascot-on: VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 0;
-                Mascot {
-                    theme: t;
-                    frame: TerminalScreen.mascot;
-                    mood: TerminalScreen.mood;
-                    reaction: TerminalScreen.reaction;
-                    poked => { TerminalScreen.mascot-poked(); }
-                    width: 34px;
-                    height: 34px * 14 / 16;
                 }
             }
         }

@@ -203,6 +203,15 @@ impl Hub {
         }
     }
 
+    /// A termination signal (see `os::on_terminate`) quits like Quit in the tray menu: the
+    /// window and the config are saved and the system settings held for the popup come back.
+    pub fn quit_on_signal(&self) {
+        let weak = self.ui.as_weak();
+        crate::core::os::on_terminate(move || {
+            let _ = weak.upgrade_in_event_loop(|ui| ui.invoke_quit());
+        });
+    }
+
     /// The window opened or hid. On opening, each app may refresh (see
     /// `MiniApp::window_shown`); see `sync_on_screen` for the animation and the providers.
     pub(super) fn set_shown(&self, on: bool) {
