@@ -59,6 +59,11 @@ fn merge_catalog(dir: &Path, dest: &Path) {
     for (id, (s, _)) in &entries {
         let _ = writeln!(po, "msgid \"{}\"\nmsgstr \"{}\"\n", escape(id), escape(s));
     }
+    // Only write when the content changes: slint-build watches this bundle, and a file
+    // newer than the last build makes cargo rebuild this crate (~15 s) on every run.
+    if std::fs::read_to_string(dest).is_ok_and(|old| old == po) {
+        return;
+    }
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
     std::fs::write(dest, po).unwrap();
 }
