@@ -262,6 +262,14 @@ pub static BUILTIN: &[Backdrop] = &[
             Layer::Rain { count: 40, color: Paint::Token("sub"), alpha: 0.35, speed: 220.0, length: 12.0 },
         ],
     },
+    Backdrop {
+        key: "glow",
+        label: crate::tr_noop!("Soft glow"),
+        layers: &[
+            Layer::Glow { x: 0.5, y: 0.0, dx: 0.0, dy: 0.0, rx: 700.0, ry: 300.0, fade: 0.8, color: ACCENT, alpha: 0.07 },
+            Layer::Dots { step: 28.0, offset: 14.0, radius: 1.0, color: Paint::Token("surface_edge"), alpha: 0.5 },
+        ],
+    },
 ];
 
 /// Backdrops from files (after the built-in ones); leaked on each reload, like themes and skins.

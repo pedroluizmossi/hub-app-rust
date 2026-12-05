@@ -119,7 +119,9 @@ O visual da janela muda tudo de uma vez: moldura, fundo, fontes e as cores dos a
 </table>
 
 Além desses, vêm **Synthwave**, **Gelo**, **Vaporwave** e **Akira**, que reaproveitam os
-mesmos fundos com outras cores. Apps com o tema "Acompanha a janela" mudam junto; quem quiser
+mesmos fundos com outras cores, e sete visuais planos nas paletas de editor **Gruvbox Dark**,
+**Catppuccin Mocha**, **Nord**, **Rosé Pine**, **Everforest Dark**, **Kanagawa Wave** e
+**Tokyo Night**. Apps com o tema "Acompanha a janela" mudam junto; quem quiser
 fixa um tema por app. Na mesma tela dá para trocar a **cor de destaque** (ajustada ao visual
 para continuar legível), o **tamanho do texto** (90 a 125%) e desligar o **fundo animado**
 (chuva, estrelas que piscam, varredura do tubo).

@@ -42,7 +42,7 @@ Nada de layout muda. Por cima do visual, a pessoa escolhe em Configurações ›
    `themes.rs`, um teste confere).
 2. Preencha os campos (tabela abaixo). As cores do modo de edição (`edit-*`) e a borda do
    botão de perigo são derivadas do acento por `apply`; não precisa defini-las.
-3. Escolha um **fundo** (`backdrop`, pelo nome: `neon`, `terminal`, `papel`, `cidade`). Os
+3. Escolha um **fundo** (`backdrop`, pelo nome: `neon`, `terminal`, `papel`, `cidade`, `glow`). Os
    fundos pintam com as cores do visual, então o mesmo fundo serve a visuais diferentes.
 4. Se usar fonte nova, veja [Fontes](#fontes).
 5. Confira as **regras de contraste** e rode o app com o visual (veja [Testar](#7-testar-na-tela)).
@@ -58,7 +58,7 @@ Nada de layout muda. Por cima do visual, a pessoa escolhe em Configurações ›
 | Letras | `font_ui` `font_mono` `font_title` | texto geral, números/código, título |
 | Cabeçalho | `title` (`Upper`/`Plain`/`Prompt`) `title_size` `title_weight` `title_spacing` `title_cursor` `title_icon` `title_icon_cut` `tag` (`Grid`/`Greeting`/`None`) `buttons` (`Icon`/`Bracket`/`Chunky`) | como o nome aparece (`MINIUTILS`, `MiniUtils`, `miniutils@bandeja:~$`), cursor piscando, ícone em pixel 8×8, o que vai ao lado do título, estilo dos botões |
 
-Os 8 visuais embutidos servem de referência:
+Os 15 visuais embutidos servem de referência:
 
 | Visual | Fundo | Ideia | Traços |
 |---|---|---|---|
@@ -70,6 +70,7 @@ Os 8 visuais embutidos servem de referência:
 | Gelo | `terminal` | terminal azul | o Terminal em azul gelo, com o tema Ghost |
 | Vaporwave | `papel` | pastel | pontilhado lilás, borda grossa, título em Pixelify, botões "chunky" |
 | Akira | `cidade` | Neo-Tóquio | a cidade em vermelho, cartões translúcidos |
+| Gruvbox Dark, Catppuccin Mocha, Nord, Rosé Pine, Everforest Dark, Kanagawa Wave, Tokyo Night | `glow` | paletas de editor | planos, JetBrains Mono, título em Pixelify; cada um com o tema de mesmo nome |
 
 ### Fundos
 
