@@ -16,6 +16,23 @@ Tudo o que é código fica em **inglês** (convenção internacional; o projeto 
 - nomes de arquivos, pastas, flags de linha de comando e chaves de config/manifesto;
 - mensagens de commit, nomes de branch e títulos/descrições de PR.
 
+## Commits e versão
+
+Cada push no `master` com o CI verde vira um lançamento sozinho, e a versão sai do assunto
+dos commits desde a última tag (`tools/next-version.sh`). Por isso o assunto segue o
+Conventional Commits:
+
+- `feat:` sobe o número do meio (0.5.5 → 0.6.0); `fix:` e `perf:` sobem o último (→ 0.5.6);
+- `!` depois do tipo (`feat!:`) ou uma linha `BREAKING CHANGE:` no corpo é mudança que quebra:
+  sobe o primeiro número, ou o do meio enquanto a versão for 0.x;
+- `docs:`, `ci:`, `chore:`, `build:`, `refactor:`, `test:`, `style:` não lançam nada sozinhos.
+
+Pull request entra por **rebase** (os commits chegam ao `master` como estão). Num squash, o
+assunto do commit é o título do PR, que então tem de seguir o mesmo formato.
+
+A `version` do `Cargo.toml` fica em `0.0.0-dev`: não a mude nem faça commit de versão; o
+lançamento a escreve só na compilação.
+
 Exceções:
 
 - **Nomes já gravados no disco ou no protocolo** (chaves de config, ids de mascote, valores

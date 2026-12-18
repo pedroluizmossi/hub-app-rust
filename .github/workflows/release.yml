@@ -1,18 +1,26 @@
-# Delivery: a `vX.Y.Z` tag builds the release version for Linux and Windows, packages it and
-# publishes a GitHub Release with the files and their SHA-256 sums.
+# Delivery: every push to master whose CI passes becomes a release on its own, with no version
+# commit. The version comes from the commits since the last `vX.Y.Z` tag (tools/next-version.sh:
+# feat → minor, fix/perf → patch, breaking → major, minor while under 1.0); docs, ci, chore and
+# the like alone release nothing. The workflow writes that version into Cargo.toml and
+# Cargo.lock only for the build (the repository keeps `0.0.0-dev`), builds it for Linux and
+# Windows, packages it and publishes a GitHub Release, which creates the tag on that commit.
 #
-#   git tag v0.2.0 && git push origin v0.2.0
+# A tag pushed by hand still releases exactly that version, a pre-release when it has a hyphen:
 #
-# The tag must match the `version` in Cargo.toml. A tag with a hyphen (`v0.2.0-rc1`) goes out as
-# a pre-release. The tests don't run again here (on a tag the Rust cache is cold, and they
-# took longer than the build): the `ci` job instead requires a successful CI run (ci.yml:
-# clippy and tests on both systems) for the tagged commit, waiting for it if it is still
-# running. So push the commit to master first, then tag it. Running it by hand (Actions tab › Release › Run workflow)
+#   git tag v0.7.0-rc1 && git push origin v0.7.0-rc1
+#
+# The tests don't run again here (on a tag the Rust cache is cold, and they took longer than
+# the build): a push to master waits for CI to finish, and a hand-made tag requires a
+# successful CI run for its commit. Running it by hand (Actions tab › Release › Run workflow)
 # only builds the packages, as run artifacts, without publishing anything: useful to test an
 # `.exe`.
 name: Release
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -20,37 +28,82 @@ on:
 permissions:
   contents: read
 
+# one release at a time, in order: the next one reads the tag the previous one created
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  ci:
-    name: CI passed on this commit
-    if: github.ref_type == 'tag'
+  version:
+    name: Work out the version
+    # from CI: only a successful run for a push to master (not a pull request)
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
       actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
-      - name: Wait for the CI run of the tagged commit
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # the whole history and the tags, to find the last release
+          fetch-depth: 0
+
+      - name: Version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            publish=true
+          else
+            version=$(tools/next-version.sh)
+            if [[ "$EVENT" == "workflow_run" ]]; then
+              # nothing since the last tag asks for a release (docs, ci, chore…)
+              [[ -n "$version" ]] && publish=true || publish=false
+            else
+              # by hand: build only, under the version a release would get now
+              publish=false
+              version="${version:-0.0.0-dev}"
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "version '$version' for $sha (publish: $publish)"
+
+      - name: CI passed on the tagged commit
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SHA: ${{ steps.version.outputs.sha }}
         run: |
-          id=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          id=$(gh run list --workflow ci.yml --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [[ -z "$id" ]]; then
-            echo "::error::no CI run for $GITHUB_SHA: push the commit to master, wait for CI, then tag it"
+            echo "::error::no CI run for $SHA: push the commit to master, wait for CI, then tag it"
             exit 1
           fi
           if ! gh run watch "$id" --exit-status --interval 30 > /dev/null; then
-            echo "::error::CI did not pass on $GITHUB_SHA (run $id)"
+            echo "::error::CI did not pass on $SHA (run $id)"
             exit 1
           fi
 
   build:
     name: Package ${{ matrix.name }}
-    needs: ci
-    # run by hand there is no `ci` job (skipped): build anyway
-    if: ${{ !failure() && !cancelled() }}
+    needs: version
+    # a push to master with nothing to release builds nothing
+    if: needs.version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -66,21 +119,23 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Version
-        id: version
+      - name: Set the version
         run: |
-          # `cargo pkgid` returns "…#miniutils@0.2.0" (or "…#0.2.0"): keep what comes after
+          # the first `version =` of Cargo.toml is the package's; Cargo.lock follows it
+          sed -i "0,/^version = /s/^version = .*/version = \"$VERSION\"/" Cargo.toml
+          cargo update --workspace
           id=$(cargo pkgid -p miniutils --locked)
-          version="${id##*[#@]}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          # on a tag, it must be the version in Cargo.toml
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+          if [[ "${id##*[#@]}" != "$VERSION" ]]; then
+            echo "::error::Cargo.toml says ${id##*[#@]}, expected $VERSION"
             exit 1
           fi
 
@@ -96,7 +151,6 @@ jobs:
       - name: Package
         id: package
         env:
-          VERSION: ${{ steps.version.outputs.version }}
           NAME: ${{ matrix.name }}
           BINARY: ${{ matrix.binary }}
         run: |
@@ -125,9 +179,9 @@ jobs:
 
   publish:
     name: Publish the Release
-    needs: build
-    # only on a tag; run by hand, the packages stay as artifacts
-    if: github.ref_type == 'tag'
+    needs: [version, build]
+    # run by hand, the packages stay as artifacts
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -140,10 +194,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          TAG: v${{ needs.version.outputs.version }}
+          SHA: ${{ needs.version.outputs.sha }}
         run: |
           ls -l dist
-          flags=(--generate-notes --verify-tag)
+          # on a hand-made tag the tag exists; otherwise the Release creates it on that commit
+          flags=(--generate-notes --target "$SHA")
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            flags+=(--verify-tag)
+          fi
           # v0.2.0-rc1, v0.2.0-beta…: pre-release
           if [[ "$TAG" == *-* ]]; then
             flags+=(--prerelease)

@@ -1,6 +1,7 @@
 //! App version, for `--version`, the log and the Settings footer.
 
-/// The `version` of Cargo.toml (the release tag is `v` + it).
+/// The `version` of Cargo.toml: `0.0.0-dev` in the repository; the release workflow writes the
+/// released version there before building (the tag is `v` + it).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// "0.1.0 (Linux x86_64)".
