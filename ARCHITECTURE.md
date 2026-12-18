@@ -65,6 +65,8 @@ hub-app-rust/
                               pela paleta cor -> papel; `cargo run -p sprite-import -- --help`
   tools/dev-ui.sh             MiniUtils de desenvolvimento isolado com o MCP do Slint: captura,
                               clique, live-preview (só Linux; ver AGENTS.md)
+  tools/next-version.sh       próxima versão a partir dos commits desde a última tag (o
+                              lançamento automático, `.github/workflows/release.yml`)
   examples/                   plugins de exemplo (plugin-uptime, plugin-top, plugin-notes),
                               app externo de exemplo (app-hello, em Rust), themes/skins/backdrops
                               por arquivo (appearance/) e a loja de teste (store/prepare.sh)
